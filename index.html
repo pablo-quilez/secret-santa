@@ -762,6 +762,10 @@ function renderDynamic() {
 /* ------------------------------------------------------------------ *
  * Start: a link with "#..." is a participant; without it, organizer.  *
  * ------------------------------------------------------------------ */
+// Pasting another link in the same tab only changes the "#" part, which
+// browsers don't treat as a new page: reload so it's read from scratch.
+addEventListener("hashchange", () => location.reload());
+
 const code = location.hash.slice(1);
 if (code.startsWith(PANEL)) {
   // Panel link: restore the organizer's list. The code is then removed
