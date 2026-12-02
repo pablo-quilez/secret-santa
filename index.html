@@ -95,6 +95,7 @@
   ul.people li.sent .name::after { content: " ✓"; color: var(--green); }
   .big { font-size: 2rem; font-weight: 700; margin: .5rem 0; word-break: break-word; }
   .center { text-align: center; }
+  .actions { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: 1rem; }
   .warn { background: var(--soft); border-radius: 10px; padding: .6rem .8rem; margin-top: .75rem; }
   footer { margin-top: 2rem; }
   [hidden] { display: none !important; }
@@ -156,10 +157,16 @@
 
     <div class="card" id="results" hidden>
       <h2 data-t="resultsTitle"></h2>
+      <p class="muted" id="restored" hidden></p>
       <p class="muted" data-t="resultsHelp"></p>
-      <p class="warn" data-t="dontOpen"></p>
+      <p class="warn"><span data-t="dontOpen"></span> <span id="saveNote"></span></p>
       <ul class="people" id="people"></ul>
-      <p><button type="button" class="small" id="redo" data-t="redoBtn"></button></p>
+      <p class="actions">
+        <button type="button" class="small" id="panelCopy" data-t="panelBtn"></button>
+        <button type="button" class="small" id="redo" data-t="redoBtn"></button>
+        <button type="button" class="small" id="finish" data-t="finishBtn"></button>
+      </p>
+      <p class="muted" data-t="panelWarn"></p>
     </div>
   </section>
 
@@ -190,6 +197,9 @@
 <script>
 "use strict";
 
+/** Days a draw stays saved in the organizer's browser (see saveSession). */
+const KEEP_DAYS = 60;
+
 /* ------------------------------------------------------------------ *
  * Texts in Spanish and English. The page picks the browser language,  *
  * and the ES | EN buttons switch it. Each participant sees their link *
@@ -213,7 +223,14 @@ const TEXT = {
     drawBtn: "🎅 Hacer el sorteo",
     resultsTitle: "🎁 Enlaces listos",
     resultsHelp: "Manda a cada persona el suyo. Tú no ves el resultado.",
-    dontOpen: "No abras los enlaces de los demás: verías a quién le toca. Si recargas la página, se pierde el sorteo.",
+    dontOpen: "No abras los enlaces de los demás: verías a quién le toca.",
+    saved: `Queda guardado en este navegador (${KEEP_DAYS} días) por si cierras la página.`,
+    notSaved: "Este navegador no deja guardar: si cierras la página, se pierde el sorteo.",
+    restored: date => `Sorteo recuperado (hecho el ${date}).`,
+    panelWarn: "El enlace al panel abre esta lista en cualquier navegador, por si lo terminas en otro dispositivo. Contiene todo el sorteo: guárdalo solo para ti, no lo mandes al grupo.",
+    panelBtn: "Copiar enlace al panel",
+    finishBtn: "Terminar y borrar",
+    finishConfirm: "Se borrará el sorteo de este navegador. ¿Ya has mandado todos los enlaces?",
     copyFor: name => `Copiar para ${name}:`,
     copyMessage: "mensaje",
     copyLink: "solo enlace",
@@ -230,7 +247,7 @@ const TEXT = {
     keepSecret: "🤫 Guarda el secreto. Haz una captura si temes olvidarlo.",
     makeYourOwn: "Haz tu propio sorteo",
     broken: "Este enlace no es válido. Pide a quien te lo mandó que te lo envíe de nuevo.",
-    footer: "❄️ Todo pasa en tu navegador: no hay servidor, base de datos ni cookies. El resultado viaja dentro de cada enlace. ❄️",
+    footer: "❄️ Todo pasa en tu navegador: sin servidor, sin base de datos, sin cookies. El resultado viaja dentro de cada enlace y el sorteo solo se guarda en tu propio navegador. ❄️",
     errTooFew: "Hacen falta al menos 3 participantes.",
     errLong: name => `«${name}»: máximo ${MAX_NAME} caracteres por nombre.`,
     errComma: name => `«${name}»: los nombres no pueden llevar comas (las comas separan las exclusiones).`,
@@ -257,7 +274,14 @@ const TEXT = {
     drawBtn: "🎅 Draw names",
     resultsTitle: "🎁 Links ready",
     resultsHelp: "Send each person their own. You don't see the result.",
-    dontOpen: "Don't open other people's links: you would see who they got. Reloading the page loses the draw.",
+    dontOpen: "Don't open other people's links: you would see who they got.",
+    saved: `It stays saved in this browser (${KEEP_DAYS} days) in case you close the page.`,
+    notSaved: "This browser won't let the page save: closing it loses the draw.",
+    restored: date => `Draw restored (made on ${date}).`,
+    panelWarn: "The panel link opens this list in any browser, in case you finish on another device. It contains the whole draw: keep it to yourself, don't send it to the group.",
+    panelBtn: "Copy panel link",
+    finishBtn: "Finish and delete",
+    finishConfirm: "The draw will be deleted from this browser. Have you sent every link?",
     copyFor: name => `Copy for ${name}:`,
     copyMessage: "message",
     copyLink: "link only",
@@ -274,7 +298,7 @@ const TEXT = {
     keepSecret: "🤫 Keep it secret. Take a screenshot if you might forget.",
     makeYourOwn: "Make your own draw",
     broken: "This link isn't valid. Ask whoever sent it to send it again.",
-    footer: "❄️ Everything happens in your browser: no server, no database, no cookies. The result travels inside each link. ❄️",
+    footer: "❄️ Everything happens in your browser: no server, no database, no cookies. The result travels inside each link and the draw is only saved in your own browser. ❄️",
     errTooFew: "You need at least 3 participants.",
     errLong: name => `"${name}": ${MAX_NAME} characters at most per name.`,
     errComma: name => `"${name}": names can't contain commas (commas separate exclusions).`,
@@ -319,12 +343,12 @@ function encodeLink(data) {
   return b64.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); // URL-safe
 }
 
-function decodeLink(code) {
+function decodeLink(code, isPerson = true) {
   const b64 = code.replace(/-/g, "+").replace(/_/g, "/");
   const mixed = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
   const bytes = mixed.map((b, i) => b ^ SCRAMBLE[i % SCRAMBLE.length]);
   const data = JSON.parse(new TextDecoder().decode(bytes));
-  if (typeof data.g !== "string" || typeof data.r !== "string") throw new Error("bad link");
+  if (isPerson && (typeof data.g !== "string" || typeof data.r !== "string")) throw new Error("bad link");
   return data;
 }
 
@@ -398,9 +422,18 @@ function readForm() {
  */
 function randomInt(n) {
   const limit = Math.floor(0x100000000 / n) * n; // reject the biased tail
-  const buf = new Uint32Array(1);
-  do crypto.getRandomValues(buf); while (buf[0] >= limit);
-  return buf[0] % n;
+  let x;
+  do x = nextRandom(); while (x >= limit);
+  return x % n;
+}
+
+// Random numbers are fetched from the generator 1024 at a time: same
+// quality, much faster than one call per number with hundreds of people.
+const pool = new Uint32Array(1024);
+let poolLeft = 0;
+function nextRandom() {
+  if (poolLeft === 0) { crypto.getRandomValues(pool); poolLeft = pool.length; }
+  return pool[--poolLeft];
 }
 
 /** Fisher–Yates shuffle (returns a new array). */
@@ -422,8 +455,9 @@ function shuffle(list) {
 function anyDraw(n, allowed) {
   const people = [...Array(n).keys()];
   const giverOf = new Array(n).fill(-1);
+  const order = people.map(() => shuffle(people)); // each giver's random preference
   const assign = (g, seen) => {
-    for (const r of shuffle(people)) {
+    for (const r of order[g]) {
       if (!allowed(g, r) || seen[r]) continue;
       seen[r] = true;
       if (giverOf[r] < 0 || assign(giverOf[r], seen)) { giverOf[r] = g; return true; }
@@ -466,6 +500,8 @@ function svg(tag, attrs, parent) {
   return el;
 }
 
+const GREEN_LINES_MAX = 60;
+
 function renderDiagram(names, blocked, stuck) {
   const box = $("diagramBox"), root = $("diagram");
   root.replaceChildren();
@@ -479,12 +515,16 @@ function renderDiagram(names, blocked, stuck) {
     return [cx + r * Math.cos(a), cy + r * Math.sin(a), a];
   };
 
+  // With many people the green lines (n² of them) are just a blur and
+  // make typing slow, so past GREEN_LINES_MAX only exclusions are drawn.
+  const drawGreen = n <= GREEN_LINES_MAX;
   const edges = svg("g", {}, root);
   for (let i = 0; i < n; i++) {
     for (let j = i + 1; j < n; j++) {
+      const excluded = blocked[i].has(j);
+      if (!excluded && !drawGreen) continue;
       const [x1, y1] = at(i, R), [x2, y2] = at(j, R);
-      const cls = blocked[i].has(j) ? "excluded" : "ok";
-      svg("line", { x1, y1, x2, y2, class: cls }, edges);
+      svg("line", { x1, y1, x2, y2, class: excluded ? "excluded" : "ok" }, edges);
     }
   }
   // Excluded lines on top, so they stay visible among many green ones.
@@ -510,7 +550,14 @@ function renderDiagram(names, blocked, stuck) {
 /* ------------------------------------------------------------------ *
  * Organizer page.                                                     *
  * ------------------------------------------------------------------ */
-let links = [];          // [{ name, url }] of the current draw, kept only in memory
+/*
+ * The current draw, or null:
+ *   { id, at, names, result, b (budget), d (date), x (exclusions text), sent }
+ * result[i] = index of whom person i gives to; sent[i] = link already copied.
+ * Every participant link is rebuilt from it, always identical.
+ */
+let session = null;
+let savedOk = false;
 let triedToDraw = false; // "at least 3" is only nagged after pressing Draw
 
 /** Re-check the form, redraw the diagram and list the errors. */
@@ -542,18 +589,77 @@ function onDraw() {
   const result = draw(names.length, allowed);
   if (!result) return; // update() already says why
 
-  const budget = clean($("budget").value), date = clean($("date").value);
+  const id = Array.from(crypto.getRandomValues(new Uint8Array(6)), b => b.toString(16).padStart(2, "0")).join("");
+  session = {
+    id, at: Date.now(), names, result,
+    b: clean($("budget").value), d: clean($("date").value), x: $("exclusions").value,
+    sent: [],
+  };
+  $("restored").hidden = true;
+  showResults();
+}
+
+/** The link each person receives: only their own result, see encodeLink. */
+function linksOf(s) {
   const base = location.origin + location.pathname;
-  links = names.map((name, g) => {
-    const data = { g: name, r: names[result[g]] };
-    if (budget) data.b = budget;
-    if (date) data.d = date;
+  return s.names.map((name, g) => {
+    const data = { g: name, r: s.names[s.result[g]] };
+    if (s.b) data.b = s.b;
+    if (s.d) data.d = s.d;
     return { name, url: base + "#" + encodeLink(data) };
   });
+}
 
+function showResults() {
+  savedOk = saveSession();
   $("form").hidden = true;
   $("results").hidden = false;
   renderDynamic();
+}
+
+/* ------------------------------------------------------------------ *
+ * Keeping the draw if the page closes before every link is sent.      *
+ *  1. Automatically in this browser (localStorage), for KEEP_DAYS     *
+ *     days or until "Finish and delete". Nothing leaves the device.   *
+ *  2. On demand, a "panel link" (#p.<code>) that carries the whole    *
+ *     draw, to carry on in another browser. The code goes after "#",  *
+ *     so it never reaches the server either.                          *
+ * Both hold exactly what the organizer already has on screen.         *
+ * ------------------------------------------------------------------ */
+const STORE = "secret-santa-draw";
+const PANEL = "p."; // "." is not in the link alphabet, so it can't clash
+
+function saveSession() {
+  try { localStorage.setItem(STORE, JSON.stringify(session)); return true; } catch { return false; }
+}
+
+function loadSession() {
+  try {
+    const s = JSON.parse(localStorage.getItem(STORE));
+    if (s && Date.now() - s.at < KEEP_DAYS * 864e5) return s;
+    localStorage.removeItem(STORE); // expired
+  } catch { /* storage blocked or damaged: nothing to restore */ }
+  return null;
+}
+
+function forgetSession() {
+  try { localStorage.removeItem(STORE); } catch { /* nothing saved */ }
+}
+
+function panelLink(s) {
+  const data = { id: s.id, n: s.names, r: s.result, b: s.b, d: s.d, x: s.x };
+  return location.origin + location.pathname + "#" + PANEL + encodeLink(data);
+}
+
+function openPanelLink(code) {
+  const p = decodeLink(code, false);
+  const n = p.n?.length;
+  if (!Array.isArray(p.n) || !Array.isArray(p.r) || p.r.length !== n ||
+      p.r.some(r => !Number.isInteger(r) || r < 0 || r >= n)) throw new Error("bad panel");
+  // Same draw already in this browser: keep its ✓ marks.
+  const here = loadSession();
+  return here && here.id === p.id ? here
+    : { id: p.id, at: Date.now(), names: p.n, result: p.r, b: p.b || "", d: p.d || "", x: p.x || "", sent: [] };
 }
 
 /** Copy to the clipboard; if the browser refuses, show it to copy by hand. */
@@ -565,9 +671,10 @@ async function copyText(text) {
 function renderPeople() {
   const list = $("people");
   list.replaceChildren();
-  for (const person of links) {
+  linksOf(session).forEach((person, i) => {
     // "Copy for Marta:  [message] [link only]"; a ✓ once something was copied.
     const li = document.createElement("li");
+    if (session.sent[i]) li.classList.add("sent");
     const label = document.createElement("span");
     label.className = "name";
     const [before, after] = t("copyFor")("\u0000").split("\u0000"); // put the name in bold
@@ -585,24 +692,42 @@ function renderPeople() {
       b.onclick = async () => {
         await copyText(copied);
         li.classList.add("sent");
+        session.sent[i] = true;
+        saveSession();
         b.textContent = t("copied");
         setTimeout(() => { b.textContent = text; }, 1500);
       };
       group.append(b);
     }
     list.append(li);
-  }
+  });
 }
 
 $("draw").addEventListener("click", onDraw);
-$("redo").addEventListener("click", () => {
-  if (!confirm(t("redoConfirm"))) return;
-  links = [];
+$("panelCopy").addEventListener("click", async () => {
+  await copyText(panelLink(session));
+  $("panelCopy").textContent = t("copied");
+  setTimeout(() => { $("panelCopy").textContent = t("panelBtn"); }, 1500);
+});
+
+/** Back to the form, filled with the last draw's data or empty. */
+function backToForm(keepData) {
+  const s = session;
+  forgetSession();
+  session = null;
+  $("names").value = keepData ? s.names.join("\n") : "";
+  $("exclusions").value = keepData ? s.x : "";
+  $("budget").value = keepData ? s.b : "";
+  $("date").value = keepData ? s.d : "";
   $("results").hidden = true;
   $("form").hidden = false;
-});
-// Losing the draw by accident would mean re-sending every link.
-addEventListener("beforeunload", e => { if (links.length) e.preventDefault(); });
+  update();
+}
+$("redo").addEventListener("click", () => { if (confirm(t("redoConfirm"))) backToForm(true); });
+$("finish").addEventListener("click", () => { if (confirm(t("finishConfirm"))) backToForm(false); });
+
+// If this browser can't save, closing the page loses the draw: ask first.
+addEventListener("beforeunload", e => { if (session && !savedOk) e.preventDefault(); });
 
 /* ------------------------------------------------------------------ *
  * Participant page: "this link is for Ana" first, result after.       *
@@ -616,8 +741,12 @@ $("reveal").addEventListener("click", () => {
 
 /** Texts that depend on names, errors or the draw; redone on language change. */
 function renderDynamic() {
-  if (!$("organizer").hidden) update();
-  if (links.length) renderPeople();
+  if (!$("form").hidden && !$("organizer").hidden) update();
+  if (session && !$("results").hidden) {
+    renderPeople();
+    $("saveNote").textContent = t(savedOk ? "saved" : "notSaved");
+    $("restored").textContent = t("restored")(new Date(session.at).toLocaleDateString(lang, { day: "numeric", month: "long" }));
+  }
   if (mine) {
     $("gateName").textContent = mine.g;
     $("reveal").textContent = t("revealBtn")(mine.g);
@@ -634,7 +763,17 @@ function renderDynamic() {
  * Start: a link with "#..." is a participant; without it, organizer.  *
  * ------------------------------------------------------------------ */
 const code = location.hash.slice(1);
-if (code) {
+if (code.startsWith(PANEL)) {
+  // Panel link: restore the organizer's list. The code is then removed
+  // from the address bar so it doesn't linger in view or in bookmarks.
+  try {
+    session = openPanelLink(code.slice(PANEL.length));
+    history.replaceState(null, "", location.pathname);
+    $("organizer").hidden = false;
+  } catch {
+    $("broken").hidden = false;
+  }
+} else if (code) {
   try {
     mine = decodeLink(code);
     $("participant").hidden = false;
@@ -643,8 +782,13 @@ if (code) {
   }
 } else {
   $("organizer").hidden = false;
+  session = loadSession();
 }
 applyLanguage();
+if (session) {
+  $("restored").hidden = false;
+  showResults();
+}
 </script>
 </body>
 </html>

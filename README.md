@@ -11,6 +11,7 @@ Secret Santa draw in your browser. **No email, no signup, no database.**
 - Each link carries only its own result, after the `#`. Browsers never send that part to the server, so the host never sees it.
 - The result is scrambled so it can't be read at a glance in the URL or in a chat preview. This is **not** encryption: it is there to avoid temptation, not to stop someone determined.
 - The page's Content-Security-Policy forbids any request: no fonts, no analytics, no cookies.
+- In case the page closes before every link is sent, the draw is kept in the organizer's own browser (localStorage) for 60 days or until *Finish and delete*. A *panel link* (also after `#`) reopens the list on another device; it contains the whole draw, so it's only for the organizer.
 - One file, `index.html`, no dependencies, no build. Read it.
 
 ## Run it
