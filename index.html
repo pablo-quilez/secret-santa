@@ -231,6 +231,7 @@ const TEXT = {
     broken: "Este enlace no es válido. Pide a quien te lo mandó que te lo envíe de nuevo.",
     footer: "❄️ Todo pasa en tu navegador: no hay servidor, base de datos ni cookies. El resultado viaja dentro de cada enlace. ❄️",
     errTooFew: "Hacen falta al menos 3 participantes.",
+    errLong: name => `«${name}»: máximo ${MAX_NAME} caracteres por nombre.`,
     errComma: name => `«${name}»: los nombres no pueden llevar comas (las comas separan las exclusiones).`,
     errDuplicate: name => `«${name}» está repetido en los participantes. Añade una inicial para distinguirlos.`,
     errLineShort: (n, line) => `Exclusión, línea ${n} («${line}»): hacen falta al menos dos nombres separados por comas.`,
@@ -275,6 +276,7 @@ const TEXT = {
     broken: "This link isn't valid. Ask whoever sent it to send it again.",
     footer: "❄️ Everything happens in your browser: no server, no database, no cookies. The result travels inside each link. ❄️",
     errTooFew: "You need at least 3 participants.",
+    errLong: name => `"${name}": ${MAX_NAME} characters at most per name.`,
     errComma: name => `"${name}": names can't contain commas (commas separate exclusions).`,
     errDuplicate: name => `"${name}" appears twice in the participants. Add an initial to tell them apart.`,
     errLineShort: (n, line) => `Exclusion, line ${n} ("${line}"): it needs at least two names separated by commas.`,
@@ -335,8 +337,14 @@ function decodeLink(code) {
 const clean = s => s.trim().replace(/\s+/g, " ");
 /** Non-empty lines of a textarea, cleaned, with their 1-based line number. */
 const lines = text => text.split("\n").map((s, i) => ({ n: i + 1, text: clean(s) })).filter(l => l.text);
-/** "ana" and "Ana" are the same person. */
-const key = name => name.toLocaleLowerCase();
+/**
+ * The identity of a name: "Ana", "ana" and "ÁNA" are the same person
+ * (case and accents ignored), so a participant can't appear twice and an
+ * exclusion still matches if typed without the accent.
+ */
+const key = name => name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase();
+/** Longest name allowed, in characters (an emoji counts as one). */
+const MAX_NAME = 20;
 
 /**
  * Returns { names, blocked, errors }:
@@ -352,11 +360,13 @@ function readForm() {
   const names = [], index = new Map();
   for (const { text } of lines($("names").value)) {
     if (text.includes(",")) { errors.push(t("errComma")(text)); continue; }
+    if ([...text].length > MAX_NAME) { errors.push(t("errLong")(text)); continue; }
     if (index.has(key(text))) { errors.push(t("errDuplicate")(text)); continue; }
     index.set(key(text), names.length);
     names.push(text);
   }
 
+  // Everyone starts blocked from themselves: nobody can draw their own name.
   const blocked = names.map((_, i) => new Set([i]));
   for (const { n, text } of lines($("exclusions").value)) {
     const members = [...new Set(text.split(",").map(clean).filter(Boolean).map(key))];
@@ -378,7 +388,14 @@ function readForm() {
  * The draw.                                                           *
  * ------------------------------------------------------------------ */
 
-/** Unbiased random integer in [0, n), from the browser's secure RNG. */
+/**
+ * Unbiased random integer in [0, n).
+ * Randomness comes from crypto.getRandomValues, the browser's
+ * cryptographic generator, fed by the operating system's entropy (the same
+ * source used to make encryption keys). There is no seed to choose or
+ * guess: it doesn't depend on the time or on when the page was opened, and
+ * each draw is new. Math.random is NOT used: it is not meant for this.
+ */
 function randomInt(n) {
   const limit = Math.floor(0x100000000 / n) * n; // reject the biased tail
   const buf = new Uint32Array(1);
