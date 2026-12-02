@@ -1,0 +1,467 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  Privacy, enforced by the browser: this page may not load anything from
+  anywhere (no fonts, no analytics, no requests). Everything happens here.
+-->
+<meta http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Amigo invisible · Secret Santa</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎁</text></svg>">
+<style>
+  :root {
+    --bg: #faf7f2; --card: #ffffff; --text: #1f1d1a; --muted: #6b665e;
+    --line: #e4ddd2; --accent: #b3261e; --accent-text: #ffffff;
+    --ok: #2e7d32; --error: #b3261e; --soft: #f3ede4;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #161412; --card: #201d1a; --text: #f1ece5; --muted: #a39d94;
+      --line: #36312b; --accent: #e0574d; --accent-text: #1a0f0e;
+      --ok: #7cc47f; --error: #ff8a80; --soft: #2a2622;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  main { max-width: 34rem; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
+  header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+  h1 { font-size: 1.5rem; margin: 0; }
+  h2 { font-size: 1.1rem; margin: 0 0 .5rem; }
+  p { margin: .4rem 0; }
+  .muted { color: var(--muted); font-size: .92rem; }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+    padding: 1rem; margin-top: 1rem;
+  }
+  label { display: block; font-weight: 600; margin: .9rem 0 .25rem; }
+  label:first-child { margin-top: 0; }
+  textarea, input {
+    width: 100%; font: inherit; color: inherit; background: var(--bg);
+    border: 1px solid var(--line); border-radius: 10px; padding: .6rem .7rem;
+  }
+  textarea { min-height: 7rem; resize: vertical; }
+  .row { display: flex; gap: .75rem; }
+  .row > div { flex: 1; min-width: 0; }
+  button {
+    font: inherit; font-weight: 600; cursor: pointer; border-radius: 10px;
+    padding: .65rem 1rem; border: 1px solid var(--line);
+    background: var(--soft); color: var(--text);
+  }
+  button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); width: 100%; margin-top: 1rem; }
+  button.small { padding: .4rem .7rem; font-size: .9rem; }
+  .lang button { padding: .25rem .5rem; font-size: .85rem; }
+  .lang button[aria-pressed="true"] { background: var(--text); color: var(--bg); }
+  .error { color: var(--error); font-weight: 600; margin-top: .75rem; }
+  ul.people { list-style: none; padding: 0; margin: .5rem 0 0; }
+  ul.people li {
+    display: flex; align-items: center; gap: .5rem; flex-wrap: wrap;
+    padding: .6rem 0; border-top: 1px solid var(--line);
+  }
+  ul.people li .name { flex: 1; font-weight: 600; min-width: 6rem; }
+  ul.people li.sent .name::after { content: " ✓"; color: var(--ok); }
+  .big { font-size: 2rem; font-weight: 700; margin: .5rem 0; word-break: break-word; }
+  .center { text-align: center; }
+  .warn { background: var(--soft); border-radius: 10px; padding: .6rem .8rem; margin-top: .75rem; }
+  a { color: var(--accent); }
+  footer { margin-top: 2rem; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1 data-t="title"></h1>
+    <div class="lang" role="group" aria-label="Language">
+      <button type="button" data-lang="es">ES</button>
+      <button type="button" data-lang="en">EN</button>
+    </div>
+  </header>
+
+  <!-- ORGANIZER: names + exclusions -> one link per person -->
+  <section id="organizer" hidden>
+    <p class="muted" data-t="intro"></p>
+    <div class="card" id="form">
+      <label for="names" data-t="namesLabel"></label>
+      <textarea id="names" data-ph="namesPh"></textarea>
+      <label for="exclusions" data-t="exclLabel"></label>
+      <textarea id="exclusions" data-ph="exclPh" style="min-height:4.5rem"></textarea>
+      <p class="muted" data-t="exclHelp"></p>
+      <div class="row">
+        <div>
+          <label for="budget" data-t="budgetLabel"></label>
+          <input id="budget" data-ph="budgetPh" maxlength="40">
+        </div>
+        <div>
+          <label for="date" data-t="dateLabel"></label>
+          <input id="date" data-ph="datePh" maxlength="40">
+        </div>
+      </div>
+      <button type="button" class="primary" id="draw" data-t="drawBtn"></button>
+      <p class="error" id="error" hidden></p>
+    </div>
+
+    <div class="card" id="results" hidden>
+      <h2 data-t="resultsTitle"></h2>
+      <p class="muted" data-t="resultsHelp"></p>
+      <p class="warn" data-t="dontOpen"></p>
+      <ul class="people" id="people"></ul>
+      <p><button type="button" class="small" id="redo" data-t="redoBtn"></button></p>
+    </div>
+  </section>
+
+  <!-- PARTICIPANT: confirm identity, then reveal -->
+  <section id="participant" hidden>
+    <div class="card center" id="gate">
+      <p data-t="linkFor"></p>
+      <p class="big" id="gateName"></p>
+      <p class="muted" data-t="notYou"></p>
+      <button type="button" class="primary" id="reveal"></button>
+    </div>
+    <div class="card center" id="secret" hidden>
+      <p id="hello"></p>
+      <p class="big">🎁 <span id="receiver"></span></p>
+      <p class="muted" id="details"></p>
+      <p class="muted" data-t="keepSecret"></p>
+    </div>
+    <p class="muted center"><a href="./" data-t="makeYourOwn"></a></p>
+  </section>
+
+  <section id="broken" class="card center" hidden>
+    <p data-t="broken"></p>
+  </section>
+
+  <footer class="muted" data-t="footer"></footer>
+</main>
+
+<script>
+"use strict";
+
+/* ------------------------------------------------------------------ *
+ * Texts in Spanish and English. The page picks the browser language,  *
+ * and the ES | EN buttons switch it. Each participant sees their link *
+ * in their own browser's language, whatever the organizer used.       *
+ * ------------------------------------------------------------------ */
+const TEXT = {
+  es: {
+    title: "🎁 Amigo invisible",
+    intro: "Haz el sorteo aquí y manda a cada persona su enlace. Sin correos ni registros: no se guarda nada en ningún sitio.",
+    namesLabel: "Participantes (uno por línea)",
+    namesPh: "Ana\nLuis\nMarta\nPablo",
+    exclLabel: "Exclusiones (opcional)",
+    exclPh: "Ana, Luis\nMarta, Pablo",
+    exclHelp: "Una línea por grupo, separados por comas: nadie de un grupo regala a otro del mismo grupo (parejas, familias…).",
+    budgetLabel: "Presupuesto (opcional)",
+    budgetPh: "20 €",
+    dateLabel: "Fecha (opcional)",
+    datePh: "24 de diciembre",
+    drawBtn: "Hacer el sorteo",
+    resultsTitle: "Enlaces listos",
+    resultsHelp: "Manda a cada persona el suyo. Tú no ves el resultado.",
+    dontOpen: "No abras los enlaces de los demás: verías a quién le toca. Si recargas la página, se pierde el sorteo.",
+    send: "WhatsApp",
+    share: "Compartir",
+    copy: "Copiar enlace",
+    copied: "¡Copiado!",
+    redoBtn: "Repetir el sorteo",
+    redoConfirm: "Se creará un sorteo nuevo y los enlaces anteriores dejarán de valer. ¿Seguir?",
+    message: (name, url) => `🎁 ¡Hola ${name}! Este es tu enlace del amigo invisible. Ábrelo tú solo: ${url}`,
+    linkFor: "Este enlace es para",
+    notYou: "Si no eres tú, ciérralo sin mirar y avisa a quien te lo mandó.",
+    revealBtn: name => `Soy ${name}, ver a quién le toca`,
+    hello: name => `${name}, te toca regalar a…`,
+    budget: "Presupuesto",
+    date: "Fecha",
+    keepSecret: "🤫 Guarda el secreto. Haz una captura si temes olvidarlo.",
+    makeYourOwn: "Haz tu propio sorteo",
+    broken: "Este enlace no es válido. Pide a quien te lo mandó que te lo envíe de nuevo.",
+    footer: "Todo pasa en tu navegador: no hay servidor, base de datos ni cookies. El resultado viaja dentro de cada enlace.",
+    errTooFew: "Hacen falta al menos 3 participantes.",
+    errDuplicate: name => `«${name}» está repetido. Añade una inicial para distinguirlos.`,
+    errUnknown: name => `«${name}» aparece en las exclusiones pero no en los participantes.`,
+    errImpossible: "Con esas exclusiones no hay sorteo posible. Quita alguna.",
+  },
+  en: {
+    title: "🎁 Secret Santa",
+    intro: "Draw names here and send everyone their own link. No emails, no signup: nothing is stored anywhere.",
+    namesLabel: "Participants (one per line)",
+    namesPh: "Anna\nLuke\nMary\nPaul",
+    exclLabel: "Exclusions (optional)",
+    exclPh: "Anna, Luke\nMary, Paul",
+    exclHelp: "One group per line, comma separated: nobody gives to someone in their own group (couples, families…).",
+    budgetLabel: "Budget (optional)",
+    budgetPh: "$25",
+    dateLabel: "Date (optional)",
+    datePh: "December 24",
+    drawBtn: "Draw names",
+    resultsTitle: "Links ready",
+    resultsHelp: "Send each person their own. You don't see the result.",
+    dontOpen: "Don't open other people's links: you would see who they got. Reloading the page loses the draw.",
+    send: "WhatsApp",
+    share: "Share",
+    copy: "Copy link",
+    copied: "Copied!",
+    redoBtn: "Draw again",
+    redoConfirm: "This makes a new draw and the previous links stop being valid. Continue?",
+    message: (name, url) => `🎁 Hi ${name}! Here is your Secret Santa link. Open it on your own: ${url}`,
+    linkFor: "This link is for",
+    notYou: "If that isn't you, close it without looking and tell whoever sent it.",
+    revealBtn: name => `I'm ${name}, show me who I got`,
+    hello: name => `${name}, you are giving a gift to…`,
+    budget: "Budget",
+    date: "Date",
+    keepSecret: "🤫 Keep it secret. Take a screenshot if you might forget.",
+    makeYourOwn: "Make your own draw",
+    broken: "This link isn't valid. Ask whoever sent it to send it again.",
+    footer: "Everything happens in your browser: no server, no database, no cookies. The result travels inside each link.",
+    errTooFew: "You need at least 3 participants.",
+    errDuplicate: name => `"${name}" appears twice. Add an initial to tell them apart.`,
+    errUnknown: name => `"${name}" is in the exclusions but not in the participants.`,
+    errImpossible: "No draw is possible with those exclusions. Remove some.",
+  },
+};
+
+let lang = (navigator.language || "es").toLowerCase().startsWith("es") ? "es" : "en";
+const t = key => TEXT[lang][key];
+const $ = id => document.getElementById(id);
+
+/** Fill every element marked with data-t / data-ph in the current language. */
+function applyLanguage() {
+  document.documentElement.lang = lang;
+  document.title = lang === "es" ? "Amigo invisible · Secret Santa" : "Secret Santa · Amigo invisible";
+  document.querySelectorAll("[data-t]").forEach(el => { el.textContent = t(el.dataset.t); });
+  document.querySelectorAll("[data-ph]").forEach(el => { el.placeholder = t(el.dataset.ph); });
+  document.querySelectorAll("[data-lang]").forEach(b => b.setAttribute("aria-pressed", b.dataset.lang === lang));
+  renderDynamic(); // texts that include a name
+}
+document.querySelectorAll("[data-lang]").forEach(b =>
+  b.addEventListener("click", () => { lang = b.dataset.lang; applyLanguage(); }));
+
+/* ------------------------------------------------------------------ *
+ * Link format. Each link carries ONLY its own result, after the "#":  *
+ * browsers never send that part to the server, so the host never     *
+ * sees it. It is XOR-scrambled + base64 so the receiver's name can't  *
+ * be read at a glance in the URL or in a chat preview. This is NOT    *
+ * encryption (anyone reading this code can decode it): it is only    *
+ * there to avoid temptation, which is the whole goal.                 *
+ * ------------------------------------------------------------------ */
+const SCRAMBLE = new TextEncoder().encode("no-peeking-please");
+
+function encodeLink(data) {
+  const bytes = new TextEncoder().encode(JSON.stringify(data));
+  const mixed = bytes.map((b, i) => b ^ SCRAMBLE[i % SCRAMBLE.length]);
+  const b64 = btoa(String.fromCharCode(...mixed));
+  return b64.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); // URL-safe
+}
+
+function decodeLink(code) {
+  const b64 = code.replace(/-/g, "+").replace(/_/g, "/");
+  const mixed = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+  const bytes = mixed.map((b, i) => b ^ SCRAMBLE[i % SCRAMBLE.length]);
+  const data = JSON.parse(new TextDecoder().decode(bytes));
+  if (typeof data.g !== "string" || typeof data.r !== "string") throw new Error("bad link");
+  return data;
+}
+
+/* ------------------------------------------------------------------ *
+ * The draw.                                                           *
+ * ------------------------------------------------------------------ */
+
+/** Unbiased random integer in [0, n), from the browser's secure RNG. */
+function randomInt(n) {
+  const limit = Math.floor(0x100000000 / n) * n; // reject the biased tail
+  const buf = new Uint32Array(1);
+  do crypto.getRandomValues(buf); while (buf[0] >= limit);
+  return buf[0] % n;
+}
+
+/** Fisher–Yates shuffle (returns a new array). */
+function shuffle(list) {
+  const a = list.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = randomInt(i + 1);
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+/**
+ * Returns `result` where person i gives to person result[i], or null if
+ * the exclusions make it impossible. `allowed(g, r)` says whether g may
+ * give to r. First we try plain random shuffles (every valid draw is then
+ * equally likely); if none fits after many tries, the constraints are
+ * tight, so a randomized search either finds a draw or proves there's none.
+ */
+function draw(n, allowed) {
+  const people = [...Array(n).keys()];
+  const fits = p => p.every((r, g) => allowed(g, r));
+  for (let i = 0; i < 20000; i++) {
+    const p = shuffle(people);
+    if (fits(p)) return p;
+  }
+  const result = new Array(n), used = new Array(n).fill(false);
+  const search = g => {
+    if (g === n) return true;
+    for (const r of shuffle(people)) {
+      if (used[r] || !allowed(g, r)) continue;
+      used[r] = true; result[g] = r;
+      if (search(g + 1)) return true;
+      used[r] = false;
+    }
+    return false;
+  };
+  return search(0) ? result : null;
+}
+
+/** Splits a textarea into clean, non-empty lines. */
+const lines = text => text.split("\n").map(s => s.trim()).filter(Boolean);
+const key = name => name.toLocaleLowerCase(); // "ana" and "Ana" are the same person
+
+/* ------------------------------------------------------------------ *
+ * Organizer page.                                                     *
+ * ------------------------------------------------------------------ */
+let links = []; // [{ name, url }] of the current draw, kept only in memory
+
+function showError(message) {
+  $("error").textContent = message;
+  $("error").hidden = !message;
+}
+
+function onDraw() {
+  showError("");
+  const names = lines($("names").value);
+  if (names.length < 3) return showError(t("errTooFew"));
+
+  const index = new Map();
+  for (const [i, name] of names.entries()) {
+    if (index.has(key(name))) return showError(t("errDuplicate")(name));
+    index.set(key(name), i);
+  }
+
+  // Each exclusion line is a group: nobody in it gives to another member.
+  const group = names.map(() => new Set()); // group[i] = people i can't give to
+  for (const line of lines($("exclusions").value)) {
+    const members = line.split(",").map(s => s.trim()).filter(Boolean);
+    for (const m of members) if (!index.has(key(m))) return showError(t("errUnknown")(m));
+    for (const a of members) for (const b of members) group[index.get(key(a))].add(index.get(key(b)));
+  }
+
+  const result = draw(names.length, (g, r) => g !== r && !group[g].has(r));
+  if (!result) return showError(t("errImpossible"));
+
+  const budget = $("budget").value.trim(), date = $("date").value.trim();
+  const base = location.origin + location.pathname;
+  links = names.map((name, g) => {
+    const data = { g: name, r: names[result[g]] };
+    if (budget) data.b = budget;
+    if (date) data.d = date;
+    return { name, url: base + "#" + encodeLink(data) };
+  });
+
+  $("form").hidden = true;
+  $("results").hidden = false;
+  renderDynamic();
+}
+
+/** One row per person with buttons to send their link (never showing it). */
+function renderPeople() {
+  const list = $("people");
+  list.replaceChildren();
+  for (const person of links) {
+    const li = document.createElement("li");
+    const name = document.createElement("span");
+    name.className = "name";
+    name.textContent = person.name;
+    li.append(name);
+    const sent = () => li.classList.add("sent");
+    const message = t("message")(person.name, person.url);
+
+    const wa = document.createElement("button");
+    wa.className = "small";
+    wa.textContent = t("send");
+    wa.onclick = () => { sent(); window.open("https://wa.me/?text=" + encodeURIComponent(message), "_blank", "noopener"); };
+    li.append(wa);
+
+    if (navigator.share) { // phones: the system share sheet (any app)
+      const share = document.createElement("button");
+      share.className = "small";
+      share.textContent = t("share");
+      share.onclick = () => navigator.share({ text: message }).then(sent, () => {});
+      li.append(share);
+    }
+
+    const copy = document.createElement("button");
+    copy.className = "small";
+    copy.textContent = t("copy");
+    copy.onclick = async () => {
+      try { await navigator.clipboard.writeText(message); } catch { prompt("", message); }
+      sent();
+      copy.textContent = t("copied");
+      setTimeout(() => { copy.textContent = t("copy"); }, 1500);
+    };
+    li.append(copy);
+    list.append(li);
+  }
+}
+
+$("draw").addEventListener("click", onDraw);
+$("redo").addEventListener("click", () => {
+  if (!confirm(t("redoConfirm"))) return;
+  links = [];
+  $("results").hidden = true;
+  $("form").hidden = false;
+});
+// Losing the draw by accident would mean re-sending every link.
+addEventListener("beforeunload", e => { if (links.length) e.preventDefault(); });
+
+/* ------------------------------------------------------------------ *
+ * Participant page: "this link is for Ana" first, result after.       *
+ * ------------------------------------------------------------------ */
+let mine = null; // decoded data of the link being viewed
+
+function showResult() {
+  $("gate").hidden = true;
+  $("secret").hidden = false;
+  renderDynamic();
+}
+$("reveal").addEventListener("click", showResult);
+
+/** Texts that depend on names or on the draw; redrawn on language change. */
+function renderDynamic() {
+  if (links.length) renderPeople();
+  if (mine) {
+    $("gateName").textContent = mine.g;
+    $("reveal").textContent = t("revealBtn")(mine.g);
+    $("hello").textContent = t("hello")(mine.g);
+    $("receiver").textContent = mine.r;
+    const extra = [];
+    if (mine.b) extra.push(`${t("budget")}: ${mine.b}`);
+    if (mine.d) extra.push(`${t("date")}: ${mine.d}`);
+    $("details").textContent = extra.join(" · ");
+  }
+}
+
+/* ------------------------------------------------------------------ *
+ * Start: a link with "#..." is a participant; without it, organizer.  *
+ * ------------------------------------------------------------------ */
+const code = location.hash.slice(1);
+if (code) {
+  try {
+    mine = decodeLink(code);
+    $("participant").hidden = false;
+  } catch {
+    $("broken").hidden = false;
+  }
+} else {
+  $("organizer").hidden = false;
+}
+applyLanguage();
+</script>
+</body>
+</html>
