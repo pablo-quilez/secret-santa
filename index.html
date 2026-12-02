@@ -14,15 +14,19 @@
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎁</text></svg>">
 <style>
   :root {
-    --bg: #faf7f2; --card: #ffffff; --text: #1f1d1a; --muted: #6b665e;
-    --line: #e4ddd2; --accent: #b3261e; --accent-text: #ffffff;
-    --ok: #2e7d32; --error: #b3261e; --soft: #f3ede4;
+    --bg: #fbf6ee; --card: #ffffff; --text: #1f1d1a; --muted: #6b665e;
+    --line: #e7dccb; --soft: #f5ecdf;
+    --red: #b3261e; --red-text: #ffffff; --green: #1e6b3a; --gold: #c99a2e;
+    --snow: rgba(120, 140, 170, .35);
+    --error: #b3261e;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg: #161412; --card: #201d1a; --text: #f1ece5; --muted: #a39d94;
-      --line: #36312b; --accent: #e0574d; --accent-text: #1a0f0e;
-      --ok: #7cc47f; --error: #ff8a80; --soft: #2a2622;
+      --bg: #0f1a14; --card: #17241c; --text: #f1ece5; --muted: #a6b0a8;
+      --line: #2b3b30; --soft: #1f2f25;
+      --red: #e0574d; --red-text: #1a0f0e; --green: #5fbf7f; --gold: #e3bd5b;
+      --snow: rgba(255, 255, 255, .35);
+      --error: #ff8a80;
     }
   }
   * { box-sizing: border-box; }
@@ -30,15 +34,34 @@
     margin: 0; background: var(--bg); color: var(--text);
     font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   }
+  /* Gentle snowfall: two layers of dots drifting down, behind everything. */
+  body::before {
+    content: ""; position: fixed; inset: 0; pointer-events: none; z-index: -1;
+    background-image:
+      radial-gradient(circle, var(--snow) 1.5px, transparent 2px),
+      radial-gradient(circle, var(--snow) 1px, transparent 1.5px);
+    background-size: 90px 90px, 55px 55px;
+    background-position: 0 0, 25px 35px;
+    animation: snow 30s linear infinite;
+  }
+  @keyframes snow { to { background-position: 30px 900px, 55px 585px; } }
+  @media (prefers-reduced-motion: reduce) { body::before { animation: none; } }
+
   main { max-width: 34rem; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
   header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
   h1 { font-size: 1.5rem; margin: 0; }
   h2 { font-size: 1.1rem; margin: 0 0 .5rem; }
   p { margin: .4rem 0; }
+  a { color: var(--red); }
   .muted { color: var(--muted); font-size: .92rem; }
+  /* Cards wear a thin candy-cane ribbon on top. */
   .card {
     background: var(--card); border: 1px solid var(--line); border-radius: 14px;
-    padding: 1rem; margin-top: 1rem;
+    padding: 1.1rem 1rem 1rem; margin-top: 1rem; position: relative; overflow: hidden;
+  }
+  .card::before {
+    content: ""; position: absolute; left: 0; right: 0; top: 0; height: 5px;
+    background: repeating-linear-gradient(135deg, var(--red) 0 10px, var(--card) 10px 20px, var(--green) 20px 30px, var(--card) 30px 40px);
   }
   label { display: block; font-weight: 600; margin: .9rem 0 .25rem; }
   label:first-child { margin-top: 0; }
@@ -54,24 +77,40 @@
     padding: .65rem 1rem; border: 1px solid var(--line);
     background: var(--soft); color: var(--text);
   }
-  button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); width: 100%; margin-top: 1rem; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  button.primary { background: var(--red); color: var(--red-text); border-color: var(--red); width: 100%; margin-top: 1rem; }
   button.small { padding: .4rem .7rem; font-size: .9rem; }
   .lang button { padding: .25rem .5rem; font-size: .85rem; }
   .lang button[aria-pressed="true"] { background: var(--text); color: var(--bg); }
-  .error { color: var(--error); font-weight: 600; margin-top: .75rem; }
+  .errors { color: var(--error); font-weight: 600; margin: .75rem 0 .5rem; padding-left: 1.2rem; }
+  .errors:empty { display: none; }
   ul.people { list-style: none; padding: 0; margin: .5rem 0 0; }
   ul.people li {
-    display: flex; align-items: center; gap: .5rem; flex-wrap: wrap;
+    display: flex; align-items: center; gap: .4rem; flex-wrap: wrap;
     padding: .6rem 0; border-top: 1px solid var(--line);
   }
   ul.people li .name { flex: 1; font-weight: 600; min-width: 6rem; }
-  ul.people li.sent .name::after { content: " ✓"; color: var(--ok); }
+  ul.people li.sent .name::after { content: " ✓"; color: var(--green); }
   .big { font-size: 2rem; font-weight: 700; margin: .5rem 0; word-break: break-word; }
   .center { text-align: center; }
   .warn { background: var(--soft); border-radius: 10px; padding: .6rem .8rem; margin-top: .75rem; }
-  a { color: var(--accent); }
   footer { margin-top: 2rem; }
   [hidden] { display: none !important; }
+
+  /* Live diagram: people on a circle, a line for every pair that may
+     give to each other, red dashed lines for excluded pairs. */
+  #diagram { display: block; width: 100%; max-width: 26rem; margin: .5rem auto 0; overflow: visible; }
+  #diagram .ok { stroke: var(--green); stroke-opacity: .45; stroke-width: 1.2; }
+  #diagram .excluded { stroke: var(--red); stroke-width: 1.6; stroke-dasharray: 4 3; }
+  #diagram .node { stroke: var(--card); stroke-width: 2; }
+  #diagram .node.c0 { fill: var(--red); } #diagram .node.c1 { fill: var(--green); } #diagram .node.c2 { fill: var(--gold); }
+  #diagram .stuck { stroke: var(--error); stroke-width: 3; }
+  #diagram text { fill: var(--text); font-size: 11px; font-weight: 600; }
+  #diagram text.stuck-label { fill: var(--error); }
+  .legend { display: flex; justify-content: center; gap: 1rem; flex-wrap: wrap; font-size: .85rem; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 1.4rem; height: 0; margin-right: .35rem; vertical-align: middle; }
+  .legend .l-ok::before { border-top: 2px solid var(--green); opacity: .7; }
+  .legend .l-ex::before { border-top: 2px dashed var(--red); }
 </style>
 </head>
 <body>
@@ -93,6 +132,13 @@
       <label for="exclusions" data-t="exclLabel"></label>
       <textarea id="exclusions" data-ph="exclPh" style="min-height:4.5rem"></textarea>
       <p class="muted" data-t="exclHelp"></p>
+
+      <div id="diagramBox" hidden>
+        <svg id="diagram" viewBox="-50 0 400 300" role="img"></svg>
+        <div class="legend"><span class="l-ok" data-t="legendOk"></span><span class="l-ex" data-t="legendEx"></span></div>
+      </div>
+      <ul class="errors" id="errors"></ul>
+
       <div class="row">
         <div>
           <label for="budget" data-t="budgetLabel"></label>
@@ -104,7 +150,6 @@
         </div>
       </div>
       <button type="button" class="primary" id="draw" data-t="drawBtn"></button>
-      <p class="error" id="error" hidden></p>
     </div>
 
     <div class="card" id="results" hidden>
@@ -137,7 +182,7 @@
     <p data-t="broken"></p>
   </section>
 
-  <footer class="muted" data-t="footer"></footer>
+  <footer class="muted center" data-t="footer"></footer>
 </main>
 
 <script>
@@ -150,29 +195,32 @@
  * ------------------------------------------------------------------ */
 const TEXT = {
   es: {
-    title: "🎁 Amigo invisible",
-    intro: "Haz el sorteo aquí y manda a cada persona su enlace. Sin correos ni registros: no se guarda nada en ningún sitio.",
+    title: "🎄 Amigo invisible",
+    intro: "Sin correo, sin registro, sin chorradas. Escribe los nombres, las exclusiones y te genero los enlaces para repartirlos.",
     namesLabel: "Participantes (uno por línea)",
     namesPh: "Ana\nLuis\nMarta\nPablo",
     exclLabel: "Exclusiones (opcional)",
     exclPh: "Ana, Luis\nMarta, Pablo",
-    exclHelp: "Una línea por grupo, separados por comas: nadie de un grupo regala a otro del mismo grupo (parejas, familias…).",
+    exclHelp: "Una línea por grupo, con los nombres separados por comas. Nadie regala a otro de su mismo grupo, en ningún sentido: «Ana, Luis» impide Ana → Luis y Luis → Ana.",
+    legendOk: "puede tocarle",
+    legendEx: "excluidos",
     budgetLabel: "Presupuesto (opcional)",
     budgetPh: "20 €",
     dateLabel: "Fecha (opcional)",
     datePh: "24 de diciembre",
-    drawBtn: "Hacer el sorteo",
-    resultsTitle: "Enlaces listos",
+    drawBtn: "🎅 Hacer el sorteo",
+    resultsTitle: "🎁 Enlaces listos",
     resultsHelp: "Manda a cada persona el suyo. Tú no ves el resultado.",
     dontOpen: "No abras los enlaces de los demás: verías a quién le toca. Si recargas la página, se pierde el sorteo.",
     send: "WhatsApp",
     share: "Compartir",
-    copy: "Copiar enlace",
+    copyLink: "Copiar enlace",
+    copyMessage: "Copiar mensaje",
     copied: "¡Copiado!",
     redoBtn: "Repetir el sorteo",
     redoConfirm: "Se creará un sorteo nuevo y los enlaces anteriores dejarán de valer. ¿Seguir?",
     message: (name, url) => `🎁 ¡Hola ${name}! Este es tu enlace del amigo invisible. Ábrelo tú solo: ${url}`,
-    linkFor: "Este enlace es para",
+    linkFor: "🎄 Este enlace es para",
     notYou: "Si no eres tú, ciérralo sin mirar y avisa a quien te lo mandó.",
     revealBtn: name => `Soy ${name}, ver a quién le toca`,
     hello: name => `${name}, te toca regalar a…`,
@@ -181,36 +229,42 @@ const TEXT = {
     keepSecret: "🤫 Guarda el secreto. Haz una captura si temes olvidarlo.",
     makeYourOwn: "Haz tu propio sorteo",
     broken: "Este enlace no es válido. Pide a quien te lo mandó que te lo envíe de nuevo.",
-    footer: "Todo pasa en tu navegador: no hay servidor, base de datos ni cookies. El resultado viaja dentro de cada enlace.",
+    footer: "❄️ Todo pasa en tu navegador: no hay servidor, base de datos ni cookies. El resultado viaja dentro de cada enlace. ❄️",
     errTooFew: "Hacen falta al menos 3 participantes.",
-    errDuplicate: name => `«${name}» está repetido. Añade una inicial para distinguirlos.`,
-    errUnknown: name => `«${name}» aparece en las exclusiones pero no en los participantes.`,
+    errComma: name => `«${name}»: los nombres no pueden llevar comas (las comas separan las exclusiones).`,
+    errDuplicate: name => `«${name}» está repetido en los participantes. Añade una inicial para distinguirlos.`,
+    errLineShort: (n, line) => `Exclusión, línea ${n} («${line}»): hacen falta al menos dos nombres separados por comas.`,
+    errUnknown: (n, name) => `Exclusión, línea ${n}: «${name}» no está en los participantes.`,
+    errStuck: names => `${names.join(", ")} no ${names.length > 1 ? "pueden" : "puede"} regalar a nadie.`,
     errImpossible: "Con esas exclusiones no hay sorteo posible. Quita alguna.",
   },
   en: {
-    title: "🎁 Secret Santa",
-    intro: "Draw names here and send everyone their own link. No emails, no signup: nothing is stored anywhere.",
+    title: "🎄 Secret Santa",
+    intro: "No email, no signup, no nonsense. Type the names and the exclusions and get the links to hand out.",
     namesLabel: "Participants (one per line)",
     namesPh: "Anna\nLuke\nMary\nPaul",
     exclLabel: "Exclusions (optional)",
     exclPh: "Anna, Luke\nMary, Paul",
-    exclHelp: "One group per line, comma separated: nobody gives to someone in their own group (couples, families…).",
+    exclHelp: "One group per line, names separated by commas. Nobody gives to someone in their own group, either way: \"Anna, Luke\" blocks Anna → Luke and Luke → Anna.",
+    legendOk: "can be drawn",
+    legendEx: "excluded",
     budgetLabel: "Budget (optional)",
     budgetPh: "$25",
     dateLabel: "Date (optional)",
     datePh: "December 24",
-    drawBtn: "Draw names",
-    resultsTitle: "Links ready",
+    drawBtn: "🎅 Draw names",
+    resultsTitle: "🎁 Links ready",
     resultsHelp: "Send each person their own. You don't see the result.",
     dontOpen: "Don't open other people's links: you would see who they got. Reloading the page loses the draw.",
     send: "WhatsApp",
     share: "Share",
-    copy: "Copy link",
+    copyLink: "Copy link",
+    copyMessage: "Copy message",
     copied: "Copied!",
     redoBtn: "Draw again",
     redoConfirm: "This makes a new draw and the previous links stop being valid. Continue?",
     message: (name, url) => `🎁 Hi ${name}! Here is your Secret Santa link. Open it on your own: ${url}`,
-    linkFor: "This link is for",
+    linkFor: "🎄 This link is for",
     notYou: "If that isn't you, close it without looking and tell whoever sent it.",
     revealBtn: name => `I'm ${name}, show me who I got`,
     hello: name => `${name}, you are giving a gift to…`,
@@ -219,10 +273,13 @@ const TEXT = {
     keepSecret: "🤫 Keep it secret. Take a screenshot if you might forget.",
     makeYourOwn: "Make your own draw",
     broken: "This link isn't valid. Ask whoever sent it to send it again.",
-    footer: "Everything happens in your browser: no server, no database, no cookies. The result travels inside each link.",
+    footer: "❄️ Everything happens in your browser: no server, no database, no cookies. The result travels inside each link. ❄️",
     errTooFew: "You need at least 3 participants.",
-    errDuplicate: name => `"${name}" appears twice. Add an initial to tell them apart.`,
-    errUnknown: name => `"${name}" is in the exclusions but not in the participants.`,
+    errComma: name => `"${name}": names can't contain commas (commas separate exclusions).`,
+    errDuplicate: name => `"${name}" appears twice in the participants. Add an initial to tell them apart.`,
+    errLineShort: (n, line) => `Exclusion, line ${n} ("${line}"): it needs at least two names separated by commas.`,
+    errUnknown: (n, name) => `Exclusion, line ${n}: "${name}" is not in the participants.`,
+    errStuck: names => `${names.join(", ")} can't give to anyone.`,
     errImpossible: "No draw is possible with those exclusions. Remove some.",
   },
 };
@@ -238,7 +295,7 @@ function applyLanguage() {
   document.querySelectorAll("[data-t]").forEach(el => { el.textContent = t(el.dataset.t); });
   document.querySelectorAll("[data-ph]").forEach(el => { el.placeholder = t(el.dataset.ph); });
   document.querySelectorAll("[data-lang]").forEach(b => b.setAttribute("aria-pressed", b.dataset.lang === lang));
-  renderDynamic(); // texts that include a name
+  renderDynamic(); // texts that include names or errors
 }
 document.querySelectorAll("[data-lang]").forEach(b =>
   b.addEventListener("click", () => { lang = b.dataset.lang; applyLanguage(); }));
@@ -270,6 +327,54 @@ function decodeLink(code) {
 }
 
 /* ------------------------------------------------------------------ *
+ * Reading the form. Runs on every keystroke, so errors and the        *
+ * diagram are always up to date.                                      *
+ * ------------------------------------------------------------------ */
+
+/** "  Ana   María " -> "Ana María": extra spaces never make a different name. */
+const clean = s => s.trim().replace(/\s+/g, " ");
+/** Non-empty lines of a textarea, cleaned, with their 1-based line number. */
+const lines = text => text.split("\n").map((s, i) => ({ n: i + 1, text: clean(s) })).filter(l => l.text);
+/** "ana" and "Ana" are the same person. */
+const key = name => name.toLocaleLowerCase();
+
+/**
+ * Returns { names, blocked, errors }:
+ *  - names: participants in order;
+ *  - blocked[i]: set of people i may NOT give to (always includes i);
+ *  - errors: messages, one per problem, in the current language.
+ * Every exclusion line is checked: it must have two or more names, all of
+ * them participants. Exclusions are symmetric (a group blocks every pair
+ * inside it, both ways), so "A, B" and "B, A" mean the same.
+ */
+function readForm() {
+  const errors = [];
+  const names = [], index = new Map();
+  for (const { text } of lines($("names").value)) {
+    if (text.includes(",")) { errors.push(t("errComma")(text)); continue; }
+    if (index.has(key(text))) { errors.push(t("errDuplicate")(text)); continue; }
+    index.set(key(text), names.length);
+    names.push(text);
+  }
+
+  const blocked = names.map((_, i) => new Set([i]));
+  for (const { n, text } of lines($("exclusions").value)) {
+    const members = [...new Set(text.split(",").map(clean).filter(Boolean).map(key))];
+    if (members.length < 2) { errors.push(t("errLineShort")(n, text)); continue; }
+    const unknown = members.filter(m => !index.has(m));
+    if (unknown.length) {
+      // Show the name as the user typed it.
+      const typed = text.split(",").map(clean).filter(s => unknown.includes(key(s)));
+      for (const name of new Set(typed)) errors.push(t("errUnknown")(n, name));
+      continue;
+    }
+    const ids = members.map(m => index.get(m));
+    for (const a of ids) for (const b of ids) blocked[a].add(b);
+  }
+  return { names, blocked, errors };
+}
+
+/* ------------------------------------------------------------------ *
  * The draw.                                                           *
  * ------------------------------------------------------------------ */
 
@@ -292,70 +397,135 @@ function shuffle(list) {
 }
 
 /**
- * Returns `result` where person i gives to person result[i], or null if
- * the exclusions make it impossible. `allowed(g, r)` says whether g may
- * give to r. First we try plain random shuffles (every valid draw is then
- * equally likely); if none fits after many tries, the constraints are
- * tight, so a randomized search either finds a draw or proves there's none.
+ * Finds SOME valid draw, or null if none exists, in a fraction of a
+ * millisecond: it's a perfect matching between givers and receivers
+ * (Kuhn's augmenting paths), tried in random order. Used live to tell
+ * whether the exclusions leave a possible draw, and as a fallback.
  */
-function draw(n, allowed) {
+function anyDraw(n, allowed) {
   const people = [...Array(n).keys()];
-  const fits = p => p.every((r, g) => allowed(g, r));
-  for (let i = 0; i < 20000; i++) {
-    const p = shuffle(people);
-    if (fits(p)) return p;
-  }
-  const result = new Array(n), used = new Array(n).fill(false);
-  const search = g => {
-    if (g === n) return true;
+  const giverOf = new Array(n).fill(-1);
+  const assign = (g, seen) => {
     for (const r of shuffle(people)) {
-      if (used[r] || !allowed(g, r)) continue;
-      used[r] = true; result[g] = r;
-      if (search(g + 1)) return true;
-      used[r] = false;
+      if (!allowed(g, r) || seen[r]) continue;
+      seen[r] = true;
+      if (giverOf[r] < 0 || assign(giverOf[r], seen)) { giverOf[r] = g; return true; }
     }
     return false;
   };
-  return search(0) ? result : null;
+  for (const g of shuffle(people)) if (!assign(g, new Array(n).fill(false))) return null;
+  const result = new Array(n);
+  giverOf.forEach((g, r) => { result[g] = r; });
+  return result;
 }
 
-/** Splits a textarea into clean, non-empty lines. */
-const lines = text => text.split("\n").map(s => s.trim()).filter(Boolean);
-const key = name => name.toLocaleLowerCase(); // "ana" and "Ana" are the same person
+/**
+ * The real draw: result[i] = whom person i gives to. Plain random
+ * shuffles until one fits, so every valid draw is equally likely. Only
+ * if the exclusions are so tight that none fits after many tries do we
+ * take the matching above (still random, just not perfectly uniform).
+ */
+function draw(n, allowed) {
+  if (!anyDraw(n, allowed)) return null;
+  const people = [...Array(n).keys()];
+  for (let i = 0; i < 20000; i++) {
+    const p = shuffle(people);
+    if (p.every((r, g) => allowed(g, r))) return p;
+  }
+  return anyDraw(n, allowed);
+}
+
+/* ------------------------------------------------------------------ *
+ * Live diagram: people equally spaced on a circle. A green line joins *
+ * two people who may draw each other; a red dashed line marks an      *
+ * excluded pair. Someone with no possible receiver gets a red ring.   *
+ * It shows only the rules, never the result of the draw.              *
+ * ------------------------------------------------------------------ */
+const SVG = "http://www.w3.org/2000/svg";
+function svg(tag, attrs, parent) {
+  const el = document.createElementNS(SVG, tag);
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+  parent.append(el);
+  return el;
+}
+
+function renderDiagram(names, blocked, stuck) {
+  const box = $("diagramBox"), root = $("diagram");
+  root.replaceChildren();
+  box.hidden = names.length < 2;
+  if (box.hidden) return;
+
+  const n = names.length, cx = 150, cy = 150, R = 105;
+  // Start at the top and go clockwise.
+  const at = (i, r) => {
+    const a = -Math.PI / 2 + (2 * Math.PI * i) / n;
+    return [cx + r * Math.cos(a), cy + r * Math.sin(a), a];
+  };
+
+  const edges = svg("g", {}, root);
+  for (let i = 0; i < n; i++) {
+    for (let j = i + 1; j < n; j++) {
+      const [x1, y1] = at(i, R), [x2, y2] = at(j, R);
+      const cls = blocked[i].has(j) ? "excluded" : "ok";
+      svg("line", { x1, y1, x2, y2, class: cls }, edges);
+    }
+  }
+  // Excluded lines on top, so they stay visible among many green ones.
+  edges.append(...edges.querySelectorAll(".excluded"));
+
+  const size = n > 16 ? 8 : n > 10 ? 9.5 : 11;
+  for (let i = 0; i < n; i++) {
+    const [x, y] = at(i, R);
+    const isStuck = stuck.includes(i);
+    svg("circle", { cx: x, cy: y, r: 6.5, class: `node c${i % 3}${isStuck ? " stuck" : ""}` }, root);
+    // Label just outside the circle, anchored away from the centre.
+    const [lx, ly, a] = at(i, R + 13);
+    const cos = Math.cos(a);
+    const label = svg("text", {
+      x: lx, y: ly + 4, "font-size": size,
+      "text-anchor": Math.abs(cos) < 0.3 ? "middle" : cos > 0 ? "start" : "end",
+      class: isStuck ? "stuck-label" : "",
+    }, root);
+    label.textContent = names[i].length > 14 ? names[i].slice(0, 13) + "…" : names[i];
+  }
+}
 
 /* ------------------------------------------------------------------ *
  * Organizer page.                                                     *
  * ------------------------------------------------------------------ */
-let links = []; // [{ name, url }] of the current draw, kept only in memory
+let links = [];          // [{ name, url }] of the current draw, kept only in memory
+let triedToDraw = false; // "at least 3" is only nagged after pressing Draw
 
-function showError(message) {
-  $("error").textContent = message;
-  $("error").hidden = !message;
+/** Re-check the form, redraw the diagram and list the errors. */
+function update() {
+  const { names, blocked, errors } = readForm();
+  const allowed = (g, r) => !blocked[g].has(r);
+
+  // People with nobody left to give to are named; otherwise a general
+  // "impossible" if the rules still leave no valid draw.
+  const stuck = names.map((_, i) => i).filter(i => blocked[i].size >= names.length);
+  if (names.length >= 2 && !errors.length) {
+    if (stuck.length) errors.push(t("errStuck")(stuck.map(i => names[i])));
+    else if (!anyDraw(names.length, allowed)) errors.push(t("errImpossible"));
+  }
+  if (triedToDraw && names.length < 3) errors.push(t("errTooFew"));
+
+  renderDiagram(names, blocked, stuck);
+  $("errors").replaceChildren(...errors.map(e => Object.assign(document.createElement("li"), { textContent: e })));
+  $("draw").disabled = errors.length > 0;
+  return { names, allowed, ok: !errors.length && names.length >= 3 };
 }
+$("names").addEventListener("input", update);
+$("exclusions").addEventListener("input", update);
 
 function onDraw() {
-  showError("");
-  const names = lines($("names").value);
-  if (names.length < 3) return showError(t("errTooFew"));
+  triedToDraw = true;
+  const { names, allowed, ok } = update();
+  if (!ok) return;
+  const result = draw(names.length, allowed);
+  if (!result) return; // update() already says why
 
-  const index = new Map();
-  for (const [i, name] of names.entries()) {
-    if (index.has(key(name))) return showError(t("errDuplicate")(name));
-    index.set(key(name), i);
-  }
-
-  // Each exclusion line is a group: nobody in it gives to another member.
-  const group = names.map(() => new Set()); // group[i] = people i can't give to
-  for (const line of lines($("exclusions").value)) {
-    const members = line.split(",").map(s => s.trim()).filter(Boolean);
-    for (const m of members) if (!index.has(key(m))) return showError(t("errUnknown")(m));
-    for (const a of members) for (const b of members) group[index.get(key(a))].add(index.get(key(b)));
-  }
-
-  const result = draw(names.length, (g, r) => g !== r && !group[g].has(r));
-  if (!result) return showError(t("errImpossible"));
-
-  const budget = $("budget").value.trim(), date = $("date").value.trim();
+  const budget = clean($("budget").value), date = clean($("date").value);
   const base = location.origin + location.pathname;
   links = names.map((name, g) => {
     const data = { g: name, r: names[result[g]] };
@@ -367,6 +537,11 @@ function onDraw() {
   $("form").hidden = true;
   $("results").hidden = false;
   renderDynamic();
+}
+
+/** Copy to the clipboard; if the browser refuses, show it to copy by hand. */
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); } catch { prompt("", text); }
 }
 
 /** One row per person with buttons to send their link (never showing it). */
@@ -381,31 +556,28 @@ function renderPeople() {
     li.append(name);
     const sent = () => li.classList.add("sent");
     const message = t("message")(person.name, person.url);
-
-    const wa = document.createElement("button");
-    wa.className = "small";
-    wa.textContent = t("send");
-    wa.onclick = () => { sent(); window.open("https://wa.me/?text=" + encodeURIComponent(message), "_blank", "noopener"); };
-    li.append(wa);
-
-    if (navigator.share) { // phones: the system share sheet (any app)
-      const share = document.createElement("button");
-      share.className = "small";
-      share.textContent = t("share");
-      share.onclick = () => navigator.share({ text: message }).then(sent, () => {});
-      li.append(share);
-    }
-
-    const copy = document.createElement("button");
-    copy.className = "small";
-    copy.textContent = t("copy");
-    copy.onclick = async () => {
-      try { await navigator.clipboard.writeText(message); } catch { prompt("", message); }
-      sent();
-      copy.textContent = t("copied");
-      setTimeout(() => { copy.textContent = t("copy"); }, 1500);
+    const button = (label, action) => {
+      const b = document.createElement("button");
+      b.className = "small";
+      b.textContent = label;
+      b.onclick = action;
+      li.append(b);
+      return b;
     };
-    li.append(copy);
+
+    button(t("send"), () => { sent(); window.open("https://wa.me/?text=" + encodeURIComponent(message), "_blank", "noopener"); });
+    if (navigator.share) { // phones: the system share sheet (any app)
+      button(t("share"), () => navigator.share({ text: message }).then(sent, () => {}));
+    }
+    // Two copy buttons: just the link (to write your own message), or link + message.
+    for (const [label, text] of [[t("copyLink"), person.url], [t("copyMessage"), message]]) {
+      const b = button(label, async () => {
+        await copyText(text);
+        sent();
+        b.textContent = t("copied");
+        setTimeout(() => { b.textContent = label; }, 1500);
+      });
+    }
     list.append(li);
   }
 }
@@ -425,15 +597,14 @@ addEventListener("beforeunload", e => { if (links.length) e.preventDefault(); })
  * ------------------------------------------------------------------ */
 let mine = null; // decoded data of the link being viewed
 
-function showResult() {
+$("reveal").addEventListener("click", () => {
   $("gate").hidden = true;
   $("secret").hidden = false;
-  renderDynamic();
-}
-$("reveal").addEventListener("click", showResult);
+});
 
-/** Texts that depend on names or on the draw; redrawn on language change. */
+/** Texts that depend on names, errors or the draw; redone on language change. */
 function renderDynamic() {
+  if (!$("organizer").hidden) update();
   if (links.length) renderPeople();
   if (mine) {
     $("gateName").textContent = mine.g;

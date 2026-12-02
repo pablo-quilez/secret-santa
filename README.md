@@ -3,7 +3,7 @@
 Secret Santa draw in your browser. **No email, no signup, no database.**
 
 ## How it works
-1. The organizer types the names and the exclusions (couples, families…).
+1. The organizer types the names and the exclusions: one group per line (`Ana, Luis, Marta`), nobody gives to someone in their own group, either way. A live diagram shows who can draw whom, and every line is checked (unknown names, impossible draws…).
 2. The page draws in the browser and gives one link per person, with buttons to send it (WhatsApp, share, copy). The organizer never sees the result.
 3. Each person opens their link: *"This link is for Ana — I'm Ana, show me"* → who they give a gift to.
 
