@@ -89,7 +89,9 @@
     display: flex; align-items: center; gap: .4rem; flex-wrap: wrap;
     padding: .6rem 0; border-top: 1px solid var(--line);
   }
-  ul.people li .name { flex: 1; font-weight: 600; min-width: 6rem; }
+  ul.people li .name { flex: 1; min-width: 0; }
+  ul.people li .copy { display: flex; gap: .4rem; margin-left: auto; }
+  ul.people li .name b { font-weight: 700; }
   ul.people li.sent .name::after { content: " ✓"; color: var(--green); }
   .big { font-size: 2rem; font-weight: 700; margin: .5rem 0; word-break: break-word; }
   .center { text-align: center; }
@@ -212,10 +214,9 @@ const TEXT = {
     resultsTitle: "🎁 Enlaces listos",
     resultsHelp: "Manda a cada persona el suyo. Tú no ves el resultado.",
     dontOpen: "No abras los enlaces de los demás: verías a quién le toca. Si recargas la página, se pierde el sorteo.",
-    send: "WhatsApp",
-    share: "Compartir",
-    copyLink: "Copiar enlace",
-    copyMessage: "Copiar mensaje",
+    copyFor: name => `Copiar para ${name}:`,
+    copyMessage: "mensaje",
+    copyLink: "solo enlace",
     copied: "¡Copiado!",
     redoBtn: "Repetir el sorteo",
     redoConfirm: "Se creará un sorteo nuevo y los enlaces anteriores dejarán de valer. ¿Seguir?",
@@ -257,10 +258,9 @@ const TEXT = {
     resultsTitle: "🎁 Links ready",
     resultsHelp: "Send each person their own. You don't see the result.",
     dontOpen: "Don't open other people's links: you would see who they got. Reloading the page loses the draw.",
-    send: "WhatsApp",
-    share: "Share",
-    copyLink: "Copy link",
-    copyMessage: "Copy message",
+    copyFor: name => `Copy for ${name}:`,
+    copyMessage: "message",
+    copyLink: "link only",
     copied: "Copied!",
     redoBtn: "Draw again",
     redoConfirm: "This makes a new draw and the previous links stop being valid. Continue?",
@@ -566,34 +566,29 @@ function renderPeople() {
   const list = $("people");
   list.replaceChildren();
   for (const person of links) {
+    // "Copy for Marta:  [message] [link only]"; a ✓ once something was copied.
     const li = document.createElement("li");
-    const name = document.createElement("span");
-    name.className = "name";
-    name.textContent = person.name;
-    li.append(name);
-    const sent = () => li.classList.add("sent");
+    const label = document.createElement("span");
+    label.className = "name";
+    const [before, after] = t("copyFor")("\u0000").split("\u0000"); // put the name in bold
+    label.append(before, Object.assign(document.createElement("b"), { textContent: person.name }), after);
+    li.append(label);
+
     const message = t("message")(person.name, person.url);
-    const button = (label, action) => {
+    const group = document.createElement("span"); // both buttons wrap together
+    group.className = "copy";
+    li.append(group);
+    for (const [text, copied] of [[t("copyMessage"), message], [t("copyLink"), person.url]]) {
       const b = document.createElement("button");
       b.className = "small";
-      b.textContent = label;
-      b.onclick = action;
-      li.append(b);
-      return b;
-    };
-
-    button(t("send"), () => { sent(); window.open("https://wa.me/?text=" + encodeURIComponent(message), "_blank", "noopener"); });
-    if (navigator.share) { // phones: the system share sheet (any app)
-      button(t("share"), () => navigator.share({ text: message }).then(sent, () => {}));
-    }
-    // Two copy buttons: just the link (to write your own message), or link + message.
-    for (const [label, text] of [[t("copyLink"), person.url], [t("copyMessage"), message]]) {
-      const b = button(label, async () => {
-        await copyText(text);
-        sent();
+      b.textContent = text;
+      b.onclick = async () => {
+        await copyText(copied);
+        li.classList.add("sent");
         b.textContent = t("copied");
-        setTimeout(() => { b.textContent = label; }, 1500);
-      });
+        setTimeout(() => { b.textContent = text; }, 1500);
+      };
+      group.append(b);
     }
     list.append(li);
   }
